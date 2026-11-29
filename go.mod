@@ -2,7 +2,7 @@ module github.com/it-atelier-gn/desktop-secrets
 
 go 1.26.0
 
-toolchain go1.26.5
+toolchain go1.26.11
 
 require (
 	cloud.google.com/go/secretmanager v1.23.1
