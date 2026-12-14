@@ -90,7 +90,7 @@ Both take the reference, never the secret value. Approvals and unlocked KeePass 
 | Exit code | Meaning |
 |-----------|---------|
 | 0 | Success |
-| 1 | Daemon not reachable |
+| 1 | Daemon not reachable, or a running daemon from an older release that has to be quit from the tray menu first |
 | 2 | A reference could not be resolved or is invalid |
 
 ---

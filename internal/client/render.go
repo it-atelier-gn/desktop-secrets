@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,14 +15,16 @@ import (
 	"github.com/it-atelier-gn/desktop-secrets/internal/shm"
 )
 
-const refreshHeader = "X-DesktopSecrets-Refresh"
-
-func RenderViaDaemon(ctx context.Context, st *shm.DaemonState, tpl []byte) (body []byte, warnings int, err error) {
-	return render(ctx, st, tpl, false)
-}
+var ErrDaemonOutdated = errors.New("the running daemon does not support this; quit it from the tray menu and try again")
 
 func RefreshViaDaemon(ctx context.Context, st *shm.DaemonState, tpl []byte) (body []byte, warnings int, err error) {
-	return render(ctx, st, tpl, true)
+	if err := ForgetViaDaemon(ctx, st, tpl); err != nil {
+		var inv *InvalidReferenceError
+		if !errors.As(err, &inv) {
+			return nil, 0, err
+		}
+	}
+	return RenderViaDaemon(ctx, st, tpl)
 }
 
 type InvalidReferenceError struct {
@@ -33,7 +36,7 @@ func (e *InvalidReferenceError) Error() string {
 }
 
 func ForgetViaDaemon(ctx context.Context, st *shm.DaemonState, tpl []byte) error {
-	resp, err := post(ctx, st, "/forget", tpl, nil)
+	resp, err := post(ctx, st, "/forget", tpl)
 	if err != nil {
 		return err
 	}
@@ -44,17 +47,15 @@ func ForgetViaDaemon(ctx context.Context, st *shm.DaemonState, tpl []byte) error
 		return nil
 	case http.StatusBadRequest:
 		return &InvalidReferenceError{Detail: string(bytes.TrimSpace(b))}
+	case http.StatusNotFound:
+		return ErrDaemonOutdated
 	default:
 		return fmt.Errorf("forget failed: %s", bytes.TrimSpace(b))
 	}
 }
 
-func render(ctx context.Context, st *shm.DaemonState, tpl []byte, refresh bool) (body []byte, warnings int, err error) {
-	var headers map[string]string
-	if refresh {
-		headers = map[string]string{refreshHeader: "1"}
-	}
-	resp, err := post(ctx, st, "/render", tpl, headers)
+func RenderViaDaemon(ctx context.Context, st *shm.DaemonState, tpl []byte) (body []byte, warnings int, err error) {
+	resp, err := post(ctx, st, "/render", tpl)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -72,7 +73,7 @@ func render(ctx context.Context, st *shm.DaemonState, tpl []byte, refresh bool) 
 	return body, warnings, err
 }
 
-func post(ctx context.Context, st *shm.DaemonState, path string, payload []byte, headers map[string]string) (*http.Response, error) {
+func post(ctx context.Context, st *shm.DaemonState, path string, payload []byte) (*http.Response, error) {
 	endpoint := st.Endpoint
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -85,8 +86,5 @@ func post(ctx context.Context, st *shm.DaemonState, path string, payload []byte,
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://ipc"+path, bytes.NewReader(payload))
 	req.Header.Set("X-DesktopSecrets-Token", st.Token)
 	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
 	return client.Do(req)
 }

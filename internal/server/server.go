@@ -28,8 +28,6 @@ func ClientPIDFromContext(ctx context.Context) int {
 	return v
 }
 
-const RefreshHeader = "X-DesktopSecrets-Refresh"
-
 type DaemonServer struct {
 	App      *AppState
 	Endpoint string
@@ -105,9 +103,6 @@ func (ds *DaemonServer) handleRender(w http.ResponseWriter, r *http.Request) {
 	lines := splitLinesPreserve(string(body))
 	for i := range body {
 		body[i] = 0
-	}
-	if r.Header.Get(RefreshHeader) == "1" {
-		ForgetEnvLines(r.Context(), ds.App, lines)
 	}
 	rendered, errs := ResolveEnvLines(r.Context(), ds.App, lines)
 

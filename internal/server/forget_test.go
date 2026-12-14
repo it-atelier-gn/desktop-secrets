@@ -171,16 +171,3 @@ func TestForgetHandlerStatus(t *testing.T) {
 		t.Fatalf("got %d, want 400", rec.Code)
 	}
 }
-
-func TestRenderRefreshHeaderResolvesAgain(t *testing.T) {
-	usr := &countingUser{cache: map[string]string{"A": "stale"}, answers: []string{"fresh"}}
-	ds := &DaemonServer{App: newTestApp(nil, usr, nil, nil, nil, nil, nil)}
-
-	req := httptest.NewRequest(http.MethodPost, "/render", strings.NewReader("X=user(A)"))
-	req.Header.Set(RefreshHeader, "1")
-	rec := httptest.NewRecorder()
-	ds.handleRender(rec, req)
-	if got := rec.Body.String(); got != "X=fresh" {
-		t.Fatalf("got %q", got)
-	}
-}
