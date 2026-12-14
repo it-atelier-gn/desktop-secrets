@@ -73,6 +73,26 @@ Example:
 getsec 'API_SECRET=keepass(${USERPROFILE}\Credentials.kdbx|api-key)'
 ```
 
+When a cached value turns out to be wrong, for example a mistyped `user(...)` entry that the target system rejects, the caller can discard it without opening the tray menu:
+
+| Flag | Description |
+|------|-------------|
+| `--refresh` | Discard the cached values of the given references, then resolve them again |
+| `--forget` | Discard the cached values of the given references and print nothing; succeeds when nothing was cached |
+| `--version` | Print version and revision |
+
+```sh
+getsec --refresh 'SERVICE_PASSWORD=user(Service password)'
+```
+
+Both take the reference, never the secret value. Approvals and unlocked KeePass databases stay as they are, and the next lookup goes through the usual approval. KeePass values come straight from the unlocked database, so a wrong KeePass value has to be fixed in KeePass. `user(...)` entries are cached per prompt title, so every reference with the same title is affected.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Success |
+| 1 | Daemon not reachable, or a running daemon from an older release that has to be quit from the tray menu first |
+| 2 | A reference could not be resolved or is invalid |
+
 ---
 
 ## User Provider
@@ -462,6 +482,7 @@ Every approval decision is written as one JSON line to `audit.log` in the config
 |----------|-------|---------|
 | 100 | Information | Retrieval allowed after the approval dialog |
 | 101 | Information | Retrieval allowed by an existing grant |
+| 102 | Information | Cached value discarded by `getsec --forget` or `--refresh` |
 | 200 | Warning | Retrieval denied |
 | 201 | Warning | Retrieval denied and the cached secret forgotten |
 | 202 | Warning | Vault unlock failed |
@@ -568,6 +589,8 @@ func main() {
   println(secret)
 }
 ```
+
+`desktopsecrets.RefreshSecret(ref)` and `desktopsecrets.ForgetSecret(ref)` work like `getsec --refresh` and `getsec --forget`.
 
 # License
 MIT © 2026 Georg Nelles

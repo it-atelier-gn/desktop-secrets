@@ -12,6 +12,7 @@ import (
 	"github.com/it-atelier-gn/desktop-secrets/internal/client"
 	"github.com/it-atelier-gn/desktop-secrets/internal/policy"
 	"github.com/it-atelier-gn/desktop-secrets/internal/server"
+	"github.com/it-atelier-gn/desktop-secrets/internal/shm"
 	"github.com/it-atelier-gn/desktop-secrets/internal/utils"
 )
 
@@ -55,20 +56,45 @@ func runSetMachinePolicy(args []string) {
 }
 
 func ResolveSecret(ref string) (string, error) {
-	if !initialized {
-		return "", fmt.Errorf("desktopsecrets.Init() must be called at the start of main()")
-	}
-	cliCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
+	return resolveSecret(ref, client.RenderViaDaemon)
+}
 
-	st, err := client.EnsureDaemonRunning(cliCtx)
+func RefreshSecret(ref string) (string, error) {
+	return resolveSecret(ref, client.RefreshViaDaemon)
+}
+
+func ForgetSecret(ref string) error {
+	ctx, cancel, st, err := connect()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	return client.ForgetViaDaemon(ctx, st, []byte("RESULT="+ref))
+}
+
+type renderFunc func(context.Context, *shm.DaemonState, []byte) ([]byte, int, error)
+
+func connect() (context.Context, context.CancelFunc, *shm.DaemonState, error) {
+	if !initialized {
+		return nil, nil, nil, fmt.Errorf("desktopsecrets.Init() must be called at the start of main()")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	st, err := client.EnsureDaemonRunning(ctx)
+	if err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	return ctx, cancel, st, nil
+}
+
+func resolveSecret(ref string, render renderFunc) (string, error) {
+	ctx, cancel, st, err := connect()
 	if err != nil {
 		return "", err
 	}
+	defer cancel()
 
-	b := fmt.Sprintf("RESULT=%s", ref)
-
-	out, warnings, err := client.RenderViaDaemon(cliCtx, st, []byte(b))
+	out, warnings, err := render(ctx, st, []byte("RESULT="+ref))
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +102,5 @@ func ResolveSecret(ref string) (string, error) {
 		return "", fmt.Errorf("desktopsecrets: failed to resolve %q (see daemon log / audit log)", ref)
 	}
 
-	result := strings.Split(string(out), "RESULT=")[1]
-
-	return result, nil
+	return strings.Split(string(out), "RESULT=")[1], nil
 }

@@ -20,6 +20,7 @@ const (
 	DecisionForgotten    Decision = "forgotten"
 	DecisionUnlockFailed Decision = "unlock_failed"
 	DecisionOSAuthFailed Decision = "os_auth_failed"
+	DecisionCacheEvicted Decision = "cache_evicted"
 )
 
 type Record struct {
@@ -106,6 +107,8 @@ func eventFor(d Decision) event {
 		return event{ID: 100}
 	case DecisionCached:
 		return event{ID: 101}
+	case DecisionCacheEvicted:
+		return event{ID: 102}
 	case DecisionDenied:
 		return event{ID: 200, Warning: true}
 	case DecisionForgotten:
