@@ -9,6 +9,7 @@ func TestEventForDecision(t *testing.T) {
 	}{
 		{DecisionAllowed, event{ID: 100}},
 		{DecisionCached, event{ID: 101}},
+		{DecisionCacheEvicted, event{ID: 102}},
 		{DecisionDenied, event{ID: 200, Warning: true}},
 		{DecisionForgotten, event{ID: 201, Warning: true}},
 		{DecisionUnlockFailed, event{ID: 202, Warning: true}},
@@ -23,7 +24,7 @@ func TestEventForDecision(t *testing.T) {
 }
 
 func TestEventIDsFitEventCreate(t *testing.T) {
-	for _, d := range []Decision{DecisionAllowed, DecisionCached, DecisionDenied, DecisionForgotten, DecisionUnlockFailed, DecisionOSAuthFailed, "unknown"} {
+	for _, d := range []Decision{DecisionAllowed, DecisionCached, DecisionCacheEvicted, DecisionDenied, DecisionForgotten, DecisionUnlockFailed, DecisionOSAuthFailed, "unknown"} {
 		if id := eventFor(d).ID; id < 1 || id > 1000 {
 			t.Errorf("event ID %d for %q is outside 1..1000", id, d)
 		}

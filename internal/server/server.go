@@ -17,20 +17,18 @@ import (
 	"github.com/it-atelier-gn/desktop-secrets/internal/memprotect"
 )
 
-// ctxKey is an unexported type for request-context keys to avoid
-// collisions with other packages.
 type ctxKey int
 
 const (
 	ctxKeyClientPID ctxKey = iota
 )
 
-// ClientPIDFromContext returns the peer PID associated with the
-// current HTTP request, or 0 if unavailable.
 func ClientPIDFromContext(ctx context.Context) int {
 	v, _ := ctx.Value(ctxKeyClientPID).(int)
 	return v
 }
+
+const RefreshHeader = "X-DesktopSecrets-Refresh"
 
 type DaemonServer struct {
 	App      *AppState
@@ -49,6 +47,7 @@ func NewDaemonServer(app *AppState, token string) (*DaemonServer, error) {
 
 	mux.HandleFunc("/health", ds.auth(ds.handleHealth))
 	mux.HandleFunc("/render", ds.auth(ds.handleRender))
+	mux.HandleFunc("/forget", ds.auth(ds.handleForget))
 
 	ds.srv = &http.Server{
 		Handler:           mux,
@@ -93,7 +92,7 @@ func (ds *DaemonServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (ds *DaemonServer) handleRender(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
-	body, err := ioReadAllLimit(r.Body, 5<<20) // 5MB guard
+	body, err := ioReadAllLimit(r.Body, 5<<20)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -106,6 +105,9 @@ func (ds *DaemonServer) handleRender(w http.ResponseWriter, r *http.Request) {
 	lines := splitLinesPreserve(string(body))
 	for i := range body {
 		body[i] = 0
+	}
+	if r.Header.Get(RefreshHeader) == "1" {
+		ForgetEnvLines(r.Context(), ds.App, lines)
 	}
 	rendered, errs := ResolveEnvLines(r.Context(), ds.App, lines)
 
@@ -121,6 +123,31 @@ func (ds *DaemonServer) handleRender(w http.ResponseWriter, r *http.Request) {
 		rendered[i] = ""
 	}
 	runtime.GC()
+}
+
+func (ds *DaemonServer) handleForget(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	body, err := ioReadAllLimit(r.Body, 5<<20)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if len(body) == 0 {
+		http.Error(w, "empty body", http.StatusBadRequest)
+		return
+	}
+	errs := ForgetEnvLines(r.Context(), ds.App, splitLinesPreserve(string(body)))
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Connection", "close")
+	if len(errs) > 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		for _, e := range errs {
+			_, _ = fmt.Fprintln(w, errComment(e))
+		}
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func writeAndWipe(w http.ResponseWriter, lines []string) {
@@ -149,8 +176,6 @@ func (ds *DaemonServer) Serve() error {
 func (ds *DaemonServer) Shutdown(ctx context.Context) error {
 	return ds.srv.Shutdown(ctx)
 }
-
-// small helpers
 
 func ioReadAllLimit(r io.Reader, limit int64) ([]byte, error) {
 	var b strings.Builder

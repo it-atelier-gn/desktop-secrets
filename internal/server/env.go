@@ -146,6 +146,10 @@ func gate(ctx context.Context, app *AppState, providerKey, providerRef string, e
 }
 
 func gateWithUnlock(ctx context.Context, app *AppState, providerKey, providerRef string, evictor approval.Evictor, willPrompt func() bool, fn func() (string, error)) (string, error) {
+	if f := forgetFrom(ctx); f != nil {
+		f.evict(providerKey, providerRef, evictor)
+		return "", nil
+	}
 	if app.Gate == nil {
 		return fn()
 	}
@@ -274,6 +278,9 @@ func parseAndResolve(ctx context.Context, app *AppState, ttl time.Duration, s st
 
 		providerKey := "keepass:" + strings.ToLower(base) + "|" + title
 		providerRef := fmt.Sprintf("keepass(%s | %s)", base, title)
+		if forgetFrom(ctx) != nil {
+			return "", nil
+		}
 		evictor := approval.Evictor(func(_ string) {
 			app.KP.EvictVault(keepass.VaultKey(base))
 		})
